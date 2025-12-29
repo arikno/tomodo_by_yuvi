@@ -1,0 +1,89 @@
+---
+# Ops Manager Server Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: ops-manager-server
+  namespace: mongodb-ops-manager
+  labels:
+    app: ops-manager-server
+spec:
+  type: ClusterIP
+  ports:
+  - port: 27017
+    targetPort: 27017
+    protocol: TCP
+    name: mongodb
+  selector:
+    app: ops-manager-server
+---
+# Ops Manager Server Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops-manager-server
+  namespace: mongodb-ops-manager
+  labels:
+    app: ops-manager-server
+spec:
+  replicas: 1  # Increase for multiple servers
+  selector:
+    matchLabels:
+      app: ops-manager-server
+  template:
+    metadata:
+      labels:
+        app: ops-manager-server
+    spec:
+      containers:
+      - name: ops-manager-server
+        image: ghcr.io/yuvalherziger/tomodo-om-server:main
+        ports:
+        - containerPort: 27017
+          name: mongodb
+        env:
+        - name: OM_URL
+          valueFrom:
+            configMapKeyRef:
+              name: ops-manager-server-config
+              key: OM_URL
+        - name: PROJECT_ID
+          valueFrom:
+            secretKeyRef:
+              name: ops-manager-server-secret
+              key: project-id
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: ops-manager-server-secret
+              key: api-key
+        - name: PORT
+          value: "27017"
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+---
+# ConfigMap for Ops Manager Server
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ops-manager-server-config
+  namespace: mongodb-ops-manager
+data:
+  OM_URL: "http://ops-manager:8080"  # Internal service URL
+---
+# Secret for Ops Manager Server (Agent API Key and Project ID)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ops-manager-server-secret
+  namespace: mongodb-ops-manager
+type: Opaque
+stringData:
+  project-id: "YOUR_PROJECT_ID"  # Replace with your Ops Manager Project ID (24 characters)
+  api-key: "YOUR_API_KEY"  # Replace with your Ops Manager Agent API Key (56 characters)
+

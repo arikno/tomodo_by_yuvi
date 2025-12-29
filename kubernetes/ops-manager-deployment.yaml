@@ -1,0 +1,108 @@
+---
+# Ops Manager Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: ops-manager
+  namespace: mongodb-ops-manager
+  labels:
+    app: ops-manager
+spec:
+  type: LoadBalancer  # Change to ClusterIP or NodePort if needed
+  ports:
+  - port: 8080
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  - port: 8443
+    targetPort: 8443
+    protocol: TCP
+    name: https
+  selector:
+    app: ops-manager
+---
+# Ops Manager Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops-manager
+  namespace: mongodb-ops-manager
+  labels:
+    app: ops-manager
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ops-manager
+  template:
+    metadata:
+      labels:
+        app: ops-manager
+    spec:
+      containers:
+      - name: ops-manager
+        image: ghcr.io/yuvalherziger/tomodo-mms:main
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 8443
+          name: https
+        env:
+        - name: APPDB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: ops-manager-config
+              key: APPDB_HOST
+        - name: MMS_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: ops-manager-config
+              key: MMS_PORT
+        - name: MMS_SSL_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: ops-manager-config
+              key: MMS_SSL_PORT
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "1000m"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+        volumeMounts:
+        - name: ops-manager-data
+          mountPath: /root/mongodb-mms/etc/mongodb-mms/data
+        readinessProbe:
+          httpGet:
+            path: /api/public/v1.0
+            port: 8080
+          initialDelaySeconds: 60
+          periodSeconds: 15
+          timeoutSeconds: 5
+          failureThreshold: 20
+        livenessProbe:
+          httpGet:
+            path: /api/public/v1.0
+            port: 8080
+          initialDelaySeconds: 120
+          periodSeconds: 30
+          timeoutSeconds: 5
+      volumes:
+      - name: ops-manager-data
+        persistentVolumeClaim:
+          claimName: ops-manager-data
+---
+# Persistent Volume Claim for Ops Manager data
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ops-manager-data
+  namespace: mongodb-ops-manager
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+

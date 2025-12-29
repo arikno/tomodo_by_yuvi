@@ -1,0 +1,146 @@
+---
+# MongoDB App DB - Replica Set for Ops Manager
+apiVersion: v1
+kind: Service
+metadata:
+  name: ops-manager-app-db
+  namespace: mongodb-ops-manager
+  labels:
+    app: ops-manager-app-db
+    component: database
+spec:
+  type: ClusterIP
+  clusterIP: None  # Headless service for StatefulSet
+  ports:
+  - port: 27017
+    targetPort: 27017
+    protocol: TCP
+    name: mongodb
+  selector:
+    app: ops-manager-app-db
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ops-manager-app-db
+  namespace: mongodb-ops-manager
+  labels:
+    app: ops-manager-app-db
+    component: database
+spec:
+  serviceName: ops-manager-app-db
+  replicas: 3
+  selector:
+    matchLabels:
+      app: ops-manager-app-db
+  template:
+    metadata:
+      labels:
+        app: ops-manager-app-db
+        component: database
+    spec:
+      containers:
+      - name: mongodb
+        image: mongo:7.0
+        ports:
+        - containerPort: 27017
+          name: mongodb
+        env:
+        - name: MONGO_INITDB_ROOT_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: ops-manager-app-db-secret
+              key: username
+        - name: MONGO_INITDB_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: ops-manager-app-db-secret
+              key: password
+        command:
+        - mongod
+        - --bind_ip_all
+        - --port
+        - "27017"
+        - --replSet
+        - rs0
+        volumeMounts:
+        - name: app-db-data
+          mountPath: /data/db
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"
+        readinessProbe:
+          exec:
+            command:
+            - mongosh
+            - --eval
+            - "db.adminCommand('ping')"
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+        livenessProbe:
+          exec:
+            command:
+            - mongosh
+            - --eval
+            - "db.adminCommand('ping')"
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+  volumeClaimTemplates:
+  - metadata:
+      name: app-db-data
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: 10Gi
+---
+# Init script to initialize replica set
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ops-manager-app-db-init
+  namespace: mongodb-ops-manager
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: init
+        image: mongo:7.0
+        env:
+        - name: MONGO_INITDB_ROOT_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: ops-manager-app-db-secret
+              key: username
+        - name: MONGO_INITDB_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: ops-manager-app-db-secret
+              key: password
+        command:
+        - /bin/bash
+        - -c
+        - |
+          sleep 30
+          mongosh --host ops-manager-app-db-0.ops-manager-app-db:27017 --eval "
+            try {
+              rs.status()
+            } catch (e) {
+              rs.initiate({
+                _id: 'rs0',
+                members: [
+                  { _id: 0, host: 'ops-manager-app-db-0.ops-manager-app-db:27017' },
+                  { _id: 1, host: 'ops-manager-app-db-1.ops-manager-app-db:27017' },
+                  { _id: 2, host: 'ops-manager-app-db-2.ops-manager-app-db:27017' }
+                ]
+              })
+            }
+          "
+

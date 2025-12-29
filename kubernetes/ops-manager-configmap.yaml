@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ops-manager-config
+  namespace: mongodb-ops-manager
+  labels:
+    app: ops-manager
+data:
+  MMS_PORT: "8080"
+  MMS_SSL_PORT: "8443"
+  APPDB_HOST: "ops-manager-app-db-0.ops-manager-app-db:27017"  # For standalone
+  # APPDB_HOST: "ops-manager-app-db/ops-manager-app-db-0.ops-manager-app-db:27017,ops-manager-app-db-1.ops-manager-app-db:27017,ops-manager-app-db-2.ops-manager-app-db:27017"  # For replica set
+

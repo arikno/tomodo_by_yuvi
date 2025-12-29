@@ -1,0 +1,19 @@
+# Kustomization file for easy deployment management
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: mongodb-ops-manager
+
+resources:
+  - namespace.yaml
+  - app-db-secret.yaml
+  - app-db-standalone.yaml  # Change to app-db-replicaset.yaml for production
+  - ops-manager-configmap.yaml
+  - ops-manager-deployment.yaml
+  # Uncomment to deploy Ops Manager Server
+  # - ops-manager-server-deployment.yaml
+
+commonLabels:
+  managed-by: tomodo
+  app.kubernetes.io/name: mongodb-ops-manager
+
